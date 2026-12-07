@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dossier médical et export PDF</title>
+<script>
+/* Thème appliqué avant l’affichage pour éviter le flash */
+(function(){var t=null;try{t=localStorage.getItem('theme')}catch(e){}
+if(!t)t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+document.documentElement.dataset.theme=t})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+:root{
+  --bg:#0c151f;--surface:#132130;--surface2:#1a2d40;--line:#26405a;--text:#e9eff5;--muted:#94a8bb;
+  --accent:#6fd3c4;--accent-ink:#06211d;--warn:#f2a65a;--bad:#f08a80;--ok:#6fd3c4;--hl:rgba(242,166,90,.22);
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+  --serif:Charter,"Bitstream Charter","Iowan Old Style",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+[data-theme=light]{
+  --bg:#f2f5f8;--surface:#fff;--surface2:#eaf0f5;--line:#d2dce6;--text:#14212e;--muted:#566a7e;
+  --accent:#0f766e;--accent-ink:#fff;--warn:#b45309;--bad:#b42318;--ok:#0f766e;--hl:rgba(217,119,6,.18);
+  --shadow:0 8px 24px rgba(20,33,46,.1);color-scheme:light}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.55 var(--sans);transition:background .25s,color .25s}
+body{padding-bottom:env(safe-area-inset-bottom,0px)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+
+header{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top,0px) + 12px) 0 12px}
+.head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;flex:1;min-width:230px}
+.brand h1{font:600 1.35rem/1.2 var(--serif)}
+.brand small{display:block;color:var(--muted);font-size:.8rem}
+.patient{display:flex;flex-direction:column;min-width:min(100%,260px)}
+.patient label,.f label{font-size:.78rem;color:var(--muted);font-weight:600;margin-bottom:3px}
+.icon-btn{width:42px;height:42px;border-radius:12px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;color:var(--text)}
+.icon-btn:hover{border-color:var(--accent)}
+input,textarea{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;width:100%;transition:border-color .15s,box-shadow .15s}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+input:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+textarea{resize:vertical;min-height:72px}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 8px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:11px;font-weight:600;font-size:.9rem;background:var(--surface);border:1px solid var(--line)}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.danger{color:var(--bad)}
+.btn.danger:hover{border-color:var(--bad)}
+.btn.big{width:100%;justify-content:center;padding:14px;font-size:1rem;margin-top:16px}
+.sp{flex:1}
+.opts{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:.85rem;margin:0 2px 14px}
+.opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.opts input{width:auto;accent-color:var(--accent)}
+
+.db{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:.88rem}
+.db b{font-family:var(--serif);font-size:1rem}
+.db .st{display:block;color:var(--bad);font-size:.82rem}
+.db .st.ok{color:var(--ok)}
+
+.layout{display:grid;gap:22px;grid-template-columns:1fr;padding-bottom:48px}
+@media(min-width:1000px){.layout{grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr)}.side{position:sticky;top:96px;align-self:start;max-height:calc(100vh - 112px);overflow-y:auto;padding-right:4px}}
+
+details.sec{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--c,var(--accent));border-radius:14px;margin-bottom:12px;overflow:hidden}
+details.sec>summary{list-style:none;cursor:pointer;padding:14px 18px;font:600 1.05rem var(--serif);display:flex;align-items:center;gap:10px;user-select:none}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::after{content:"+";margin-left:auto;color:var(--muted);font:400 1.4rem var(--sans)}
+details.sec[open]>summary::after{content:"–"}
+details.sec>summary:hover{background:var(--surface2)}
+.body{padding:6px 18px 18px;display:grid;gap:12px 14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.f{display:flex;flex-direction:column}
+.f.wide{grid-column:1/-1}
+.day{grid-column:1/-1;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px 12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.day h4{grid-column:1/-1;font:600 1rem var(--serif);color:var(--accent)}
+.day-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+
+h2.res-title{font:600 1.2rem var(--serif);margin-bottom:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.card:hover{border-color:var(--accent)}
+.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.card h3{font:600 1.05rem/1.3 var(--serif)}
+.star{font-size:1.2rem;line-height:1;padding:6px 8px;border-radius:8px;color:var(--muted)}
+.star:hover{background:var(--surface2)}.star.on{color:var(--warn)}
+.meter{display:flex;align-items:center;gap:10px;margin:10px 0}
+.bar{flex:1;height:6px;background:var(--surface2);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:9px}.bar i.mid{background:var(--warn)}
+.pct{font-size:.82rem;font-weight:700;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:99px;padding:0 10px;font-size:.78rem}
+.notice{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:28px 20px;text-align:center;color:var(--muted);font-size:.92rem}
+.notice strong{display:block;font:600 1.05rem var(--serif);color:var(--text);margin-bottom:4px}
+.notice.err{border-color:var(--bad)}.notice.err strong{color:var(--bad)}
+.credit{text-align:center;font-size:.7rem;color:var(--muted);opacity:.6;margin-top:16px}.credit:hover{opacity:1}
+
+.overlay{position:fixed;inset:0;background:rgba(3,8,14,.7);backdrop-filter:blur(3px);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--bg);border:1px solid var(--line);border-radius:18px;width:100%;max-width:720px;max-height:90vh;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.m-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--surface);border-radius:18px 18px 0 0}
+.m-head h3{font:600 1.25rem/1.25 var(--serif);flex:1}
+.m-head .icon-btn{width:38px;height:38px;font-size:1.2rem}
+.m-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 18px;border-bottom:1px solid var(--line);font-size:.85rem;color:var(--muted)}
+.m-bar button{padding:5px 12px;border-radius:8px;background:var(--surface2);font-weight:600;color:var(--text)}
+.m-body{overflow-y:auto;padding:8px 18px 20px;overscroll-behavior:contain}
+.m-sec{border-bottom:1px solid var(--line);padding:12px 0}
+.m-sec h5{font:600 1.02rem var(--serif);display:flex;gap:10px;align-items:center;margin-bottom:6px}
+.m-sec h5::before{content:"";width:4px;height:18px;border-radius:2px;background:var(--c)}
+.m-sec p{margin:4px 0 4px 14px;max-width:72ch;font-size:.92rem}
+.m-sec .k{font-weight:700}
+.m-sec .grp{margin-top:10px;font-weight:700;color:var(--accent)}
+.m-sec .nest{border-left:1px solid var(--line);margin-left:14px;padding-left:10px}
+.hl{background:var(--hl);color:var(--warn);font-weight:700;border-radius:4px;padding:0 3px}
+.link{display:inline-block;margin:4px 0 4px 14px;padding:4px 14px;border-radius:9px;background:var(--surface2);border:1px solid var(--line);color:var(--accent);font-size:.82rem;font-weight:600;text-decoration:none}
+.fav-li{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.fav-li span{flex:1;font-weight:700;cursor:pointer;font-family:var(--serif)}.fav-li span:hover{color:var(--accent)}
+
+.modal.wide{max-width:860px}
+.win-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);background:var(--surface);border-radius:0 0 18px 18px}
+.win-sub{font:600 1rem var(--serif);margin:16px 0 10px}
+.line{display:grid;gap:8px 12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 52px 12px 12px;margin-bottom:10px;position:relative}
+.line .rm{position:absolute;top:8px;right:8px;width:34px;height:34px;font-size:1.2rem;color:var(--bad)}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.thumb{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#000}
+.thumb img{width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block}
+.thumb button{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;font-size:1rem;line-height:1}
+.img-add{cursor:pointer;height:96px;border-style:dashed;flex-direction:column;justify-content:center;text-align:center;font-size:.8rem}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:600;font-size:.88rem;z-index:99;box-shadow:var(--shadow);max-width:90vw;text-align:center}
+@media(max-width:700px){.overlay{align-items:flex-end;padding:0}.modal{border-radius:18px 18px 0 0;max-height:92vh}.btn.primary.pdf{flex:1;justify-content:center}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- Gabarit PDF (toujours en clair, indépendant du thème) ---------- */
+#pdfExportTemplate{display:none;background:#fff;color:#0f172a;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;width:190mm;padding:0;box-sizing:border-box}
+#pdfExportTemplate *{box-sizing:border-box;color-scheme:light}
+.pdf-head{border-bottom:3px solid #0f766e;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-end}
+.pdf-head h1{font:700 20px Georgia,serif;color:#0b3b4a;margin:0}
+.pdf-info{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:8px 12px;margin-bottom:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px}
+.pdf-card{border:1px solid #cbd5e1;border-left:5px solid #0f766e;border-radius:6px;padding:10px 14px;margin-bottom:12px;background:#fff}
+.pdf-title{font:700 13px Georgia,serif;color:#0b3b4a;margin-bottom:8px;border-bottom:1px dashed #cbd5e1;padding-bottom:4px;break-after:avoid;page-break-after:avoid}
+.pdf-item{margin-bottom:7px;break-inside:avoid;page-break-inside:avoid}
+.pdf-label{display:block;font-size:10px;font-weight:700;color:#475569}
+.pdf-value{font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;margin-top:1px}
+.pdf-empty{color:#94a3b8;font-style:italic}
+.pdf-day{margin-bottom:10px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px}
+.pdf-day-title{font-size:11px;font-weight:700;color:#0f766e;margin-bottom:5px;border-bottom:1px solid #cbd5e1;padding-bottom:2px}
+.rx{margin-bottom:14px;break-inside:avoid;page-break-inside:avoid}.rx-row{display:flex;gap:6px;line-height:1.55}.rx-k{flex:none;width:10mm;font:italic 700 16px Georgia,serif;color:#0b3b4a}.rx-med{font-size:14px;font-weight:700}.rx-s{font-size:13px;white-space:pre-wrap;color:#1e293b}.rx-dt{margin-left:auto;padding-left:12px;font-size:13px;font-weight:700;white-space:nowrap;color:#0b3b4a}
+.pdf-sign{margin-top:28px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;break-inside:avoid;page-break-inside:avoid}
+.pdf-sign-box{flex:1;max-width:62mm;height:34mm;border:1px dashed #94a3b8;border-radius:6px;font-size:10px;color:#64748b;padding:6px 10px}
+.pdf-sign-box img{display:block;max-width:100%;max-height:24mm;margin-top:3px}
+.sigpad{width:100%;max-width:520px;aspect-ratio:640/220;background:#fff;border:1px dashed var(--line);border-radius:10px;touch-action:none;cursor:crosshair;display:block}
+.pdf-stamp{min-width:62mm;max-width:84mm;border:4px double #1e3a8a;border-radius:8px;color:#1e3a8a;padding:9px 14px;text-align:center;font-family:Georgia,serif;line-height:1.4;background:#fff}
+.pdf-stamp b{display:block;font-size:13px;text-transform:uppercase}
+.pdf-stamp span{display:block;font-size:11px}
+.pdf-imgs{margin-top:6px}.pdf-imgs img{max-width:100%;max-height:100mm;object-fit:contain;border:1px solid #cbd5e1;border-radius:4px;margin:4px 6px 4px 0;vertical-align:top;break-inside:avoid;page-break-inside:avoid}
+.pdf-foot{margin-top:16px;border-top:1px solid #cbd5e1;padding-top:8px;text-align:center;font-size:10px;color:#64748b}
+@media print{body>*:not(#pdfExportTemplate){display:none!important}#pdfExportTemplate{width:auto}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap head">
+    <div class="brand">
+      <svg width="38" height="38" viewBox="0 0 34 34" fill="none" aria-hidden="true"><rect width="34" height="34" rx="9" fill="var(--surface)" stroke="var(--line)"/><path d="M4 18h6l3-8 5 15 3-9 2 2h7" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div><h1>Dossier médical électronique</h1><small>Saisie clinique, analyse et export PDF</small></div>
+    </div>
+    <div class="patient"><label for="patientName">Nom du patient</label><input type="text" id="patientName" placeholder="Nom complet du patient" autocomplete="off"></div>
+    <button id="themeToggle" class="icon-btn" aria-label="Changer de thème" title="Changer de thème"></button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="tools">
+    <button class="btn primary pdf" onclick="generateCleanPdf()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Télécharger le PDF</button>
+    <button class="btn" onclick="showFavoritesSummary()">★ Favoris <span id="favCount" class="chip">0</span></button>
+    <button class="btn" onclick="openWin('ordModal')">💊 Ordonnance <span id="ordCount" class="chip">0</span></button>
+    <button class="btn" onclick="openWin('examModal')">🧪 Examens paracliniques <span id="examCount" class="chip">0</span></button>
+    <button class="btn" onclick="importPatientJson()">Importer un dossier</button>
+    <button class="btn" onclick="exportPatientJson()">Exporter le dossier</button>
+    <input type="file" id="patientJsonFileInput" accept=".json" class="hidden">
+    <span class="sp"></span>
+    <button class="btn danger" onclick="resetForm()">Effacer le formulaire</button>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="optEmpty"> Inclure les champs vides dans le PDF</label>
+  </div>
+
+  <div class="db">
+    <div><b>Base diagnostique de référence</b><span id="dbStatus" class="st">Aucune base de pathologies chargée.</span></div>
+    <button class="btn" onclick="$('pathologiesJsonFileInput').click()">Importer la base (JSON)</button>
+    <input type="file" id="pathologiesJsonFileInput" accept=".json" class="hidden">
+  </div>
+
+  <div class="layout">
+    <div>
+      <form id="medicalForm" onsubmit="return false">
+        <div id="dynamicSections"></div>
+        <details class="sec" id="survSec" open style="--c:#0284c7">
+          <summary>📊 Surveillance et évolution</summary>
+          <div class="body">
+            <div id="surveillanceDaysContainer" style="display:contents"></div>
+            <div class="day-actions">
+              <button type="button" class="btn primary" onclick="addSurveillanceDay()">+ Ajouter un jour</button>
+              <button type="button" class="btn danger" onclick="removeLastSurveillanceDay()">– Supprimer le dernier jour</button>
+            </div>
+          </div>
+        </details>
+        <details class="sec" id="resumeSec" open style="--c:#b45309">
+          <summary>🔎 Résumé (termes de l’analyse)</summary>
+          <div class="body">
+            <div class="f wide">
+              <label for="resume">Éléments à rechercher dans la base diagnostique</label>
+              <textarea id="resume" rows="4" placeholder="Termes séparés par des virgules. Ex : fièvre, toux, fatigue, douleur thoracique"></textarea>
+              <small style="color:var(--muted);margin-top:4px">Seuls ces termes servent à l’analyse. Le reste du dossier n’est pas pris en compte et ce résumé n’apparaît pas dans le PDF.</small>
+            </div>
+          </div>
+        </details>
+      </form>
+      <button class="btn primary big" onclick="performSearch()">Lancer l’analyse diagnostique</button>
+    </div>
+
+    <aside class="side">
+      <h2 class="res-title">Hypothèses diagnostiques</h2>
+      <div id="searchResultsContainer"><div class="notice"><strong>Aucune analyse pour l’instant</strong>Saisissez les termes dans la section Résumé, puis lancez l’analyse.</div></div>
+      <p class="credit">Créé par Dr. TSHIBANDA MPONO HEGAIE</p>
+    </aside>
+  </div>
+</div>
+
+<!-- Gabarit PDF -->
+<div id="pdfExportTemplate">
+  <div class="pdf-head">
+    <div><h1 id="pdfTitle">Dossier médical clinique</h1><div id="pdfSub" style="font-size:10px;color:#64748b">Fiche de synthèse médicale informatisée</div></div>
+    <div id="pdfDocDate" style="font-size:10px;color:#475569;font-weight:700"></div>
+  </div>
+  <div class="pdf-info">
+    <div><strong>Patient :</strong> <span id="pdfPatientName" style="font-weight:700;color:#0b3b4a"></span></div>
+    <div><strong>Médecin :</strong> <span id="pdfDoctorName" style="font-weight:700"></span></div>
+  </div>
+  <div id="pdfContentSections"></div>
+  <div class="pdf-foot">Document confidentiel réservé au corps médical · Généré automatiquement<br><span style="font-size:8px;color:#94a3b8">Conçu par Dr. TSHIBANDA MPONO HEGAIE</span></div>
+</div>
+
+<!-- Fiche détail -->
+<div id="detailModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <div class="m-head"><h3 id="modalTitle">Pathologie</h3>
+      <button id="modalFavBtn" class="icon-btn" aria-label="Favori">☆</button>
+      <button class="icon-btn" onclick="closeModal()" aria-label="Fermer">&times;</button></div>
+    <div class="m-bar" id="modalNavArrows"><button id="modalPrevBtn">← Précédent</button><span id="modalCounter">1/1</span><button id="modalNextBtn">Suivant →</button></div>
+    <div id="modalBody" class="m-body"></div>
+  </div>
+</div>
+
+<!-- Favoris -->
+<div id="favoritesModal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Favoris">
+  <div class="modal" style="max-width:560px">
+    <div class="m-head"><h3>★ Mes favoris</h3><button class="icon-btn" onclick="closeFavoritesModal()" aria-label="Fermer">&times;</button></div>
+    <div id="favoritesBody" class="m-body" style="padding-top:16px"></div>
+  </div>
+</div>
+<!-- Ordonnance -->
+<div id="ordModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ordTitle">
+  <div class="modal wide">
+    <div class="m-head"><h3 id="ordTitle">💊 Ordonnance</h3><button class="icon-btn" onclick="closeWin('ordModal')" aria-label="Fermer">&times;</button></div>
+    <div class="m-body">
+      <div class="f" style="max-width:220px;margin-top:10px"><label for="ord_date">Date de l’ordonnance</label><input type="date" id="ord_date"></div>
+      <h4 class="win-sub">Médicaments prescrits</h4>
+      <div id="ordLines"></div>
+      <button type="button" class="btn" onclick="addLine('ordLines', ORD_FIELDS)">+ Ajouter un médicament</button>
+      <div class="f" style="margin-top:16px"><label for="ord_notes">Conseils et remarques</label><textarea id="ord_notes" rows="3" placeholder="Régime, repos, précautions, date du prochain contrôle…"></textarea></div>
+    </div>
+    <div class="win-foot"><button class="btn" onclick="closeWin('ordModal')">Fermer</button><button class="btn primary" onclick="exportOrdPdf()">Télécharger l’ordonnance (PDF)</button></div>
+  </div>
+</div>
+
+<!-- Examens paracliniques -->
+<div id="examModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="examTitle">
+  <div class="modal wide">
+    <div class="m-head"><h3 id="examTitle">🧪 Examens paracliniques</h3><button class="icon-btn" onclick="closeWin('examModal')" aria-label="Fermer">&times;</button></div>
+    <div class="m-body">
+      <div class="f" style="max-width:220px;margin-top:10px"><label for="exam_date">Date de la demande</label><input type="date" id="exam_date"></div>
+      <h4 class="win-sub">Examens demandés et résultats</h4>
+      <div id="examLines"></div>
+      <button type="button" class="btn" onclick="addLine('examLines', EXAM_FIELDS)">+ Ajouter un examen</button>
+    </div>
+    <div class="win-foot"><button class="btn" onclick="closeWin('examModal')">Fermer</button><button class="btn primary" onclick="exportExamPdf()">Télécharger les examens (PDF)</button></div>
+  </div>
+</div>
+<div id="lightbox" class="overlay hidden" style="z-index:70;align-items:center;padding:16px;cursor:zoom-out"><img id="lightboxImg" alt="Image agrandie" style="max-width:100%;max-height:90vh;border-radius:10px;background:#000"></div>
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+/* Enregistrement de fichiers : capacité « downloads » dans un artefact, téléchargement direct sinon */
+let DL = null;
+try { window.claude?.use?.('downloads').then(d => { DL = d; }).catch(() => {}); } catch (e) {}
+async function saveFile(filename, data, type) {
+  if (DL) {
+    try { await DL.save({ filename, data }); return true; }
+    catch (e) { if (e && e.code === 'declined') return false; throw e; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return true;
+}
+function toast(msg, ms = 3200) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+/* ---------- Configuration ---------- */
+const FORM_SECTIONS = {
+  medecin: { title: "👨‍⚕️ Médecin traitant", color: "#2563eb", fields: [
+    { name: "nom_medecin", label: "Nom du médecin :" },
+    { name: "service", label: "Service :" },
+    { name: "specialite", label: "Spécialité :" },
+    { name: "cnom", label: "N° CNOM (Ordre des médecins) :", hint: "Numéro d’inscription" },
+    { name: "telephone", label: "Téléphone du médecin :", hint: "Ex : +243 000 000 000" }] },
+  identite: { title: "📋 Identité et épidémiologie", color: "#059669", fields: [
+    { name: "noms", label: "Noms complets :" }, { name: "sexe", label: "Sexe (M/F) :" }, { name: "age", label: "Âge :" },
+    { name: "etat_civil", label: "État civil :" }, { name: "telephone", label: "Téléphone :" },
+    { name: "profession", label: "Profession :" }, { name: "adresse", label: "Adresse :" }] },
+  motif: { title: "📝 Motif de consultation", color: "#d97706", fields: [{ name: "motif", label: "Motif de consultation :", multiline: true }] },
+  antecedents: { title: "📜 Antécédents", color: "#dc2626", fields: [
+    { name: "personnels_med_chir", label: "Antécédents médicaux et chirurgicaux :", multiline: true },
+    { name: "heredo_familiaux", label: "Hérédo-familiaux :", multiline: true },
+    { name: "enfant", label: "Pédiatrie :", multiline: true },
+    { name: "gynecologie", label: "Gynécologie :", multiline: true },
+    { name: "obstetrique", label: "Obstétrique :", multiline: true }] },
+  histoire: { title: "📖 Histoire de la maladie", color: "#7c3aed", fields: [{ name: "histoire", label: "Histoire de la maladie :", multiline: true }] },
+  anamnese: { title: "📋 Complément d’anamnèse", color: "#0891b2", fields: [{ name: "anamnese", label: "Compléments d’anamnèse :", multiline: true }] },
+  examen_physique: { title: "🩺 Examen physique", color: "#f97316", fields: [
+    { name: "poids", label: "Poids :", hint: "kg" },
+    { name: "taille", label: "Taille :", hint: "cm" },
+    { name: "perimetre_brachial", label: "Périmètre brachial :", hint: "cm" },
+    { name: "parametres_anthropo", label: "Autres paramètres anthropométriques :", hint: "IMC, périmètre crânien…", multiline: true },
+    { name: "signes_vitaux", label: "Signes vitaux :", hint: "TA, FC, FR, température, SatO2", multiline: true },
+    { name: "etat_general", label: "État général :", multiline: true },
+    { name: "tete_cou", label: "Tête et cou :", multiline: true },
+    { name: "thorax", label: "Thorax :", multiline: true },
+    { name: "coeur", label: "Cœur :", multiline: true },
+    { name: "poumons", label: "Poumons :", multiline: true },
+    { name: "abdomen", label: "Abdomen :", multiline: true },
+    { name: "membres", label: "Membres :", multiline: true },
+    { name: "uro_genital", label: "Examen urinaire et génital :", multiline: true },
+    { name: "hemodynamique", label: "État hémodynamique :", multiline: true },
+    { name: "orl", label: "Examen ORL :", multiline: true },
+    { name: "neurologique", label: "Examen neurologique :", multiline: true },
+    { name: "psychiatrique", label: "Examen psychiatrique :", multiline: true },
+    { name: "ailleurs", label: "Ailleurs :", multiline: true }] },
+  hypotheses: { title: "🔄 Hypothèses diagnostiques initiales", color: "#14b8a6", fields: [{ name: "hypotheses", label: "Hypothèses diagnostiques :", multiline: true }] },
+  examen_paraclinique: { title: "🧪 Examens paracliniques", color: "#8b5cf6", fields: [{ name: "paraclinique", label: "Examens complémentaires :", hint: "Biologie, imagerie…", multiline: true }] },
+  traitement: { title: "💊 Conduite à tenir et traitement", color: "#2563eb", fields: [{ name: "traitement", label: "Traitement / conduite à tenir :", multiline: true }] }
+};
+const SURV_FIELDS = [
+  ["medecin", "Médecin du jour", "text"], ["date", "Date", "date"], ["heure", "Heure", "time"], ["jour", "Jour de suivi", "text", "ex : J1, J2, J+3"],
+  ["motif", "Motif de suivi", "ta"], ["traitement", "Traitement en cours", "ta"], ["plaintes", "Plaintes", "ta"], ["examen", "Examen physique", "ta"],
+  ["appreciation", "Appréciation", "ta"], ["programme", "Programme", "ta"], ["conduite", "Conduite à tenir", "ta"]];
+const ORD_FIELDS = [["med", "Médicament", "text", "Ex : Paracétamol"], ["dosage", "Dosage / forme", "text", "Ex : 1 g, comprimé"], ["posologie", "Posologie", "text", "Ex : 1 cp × 3 par jour"], ["duree", "Durée", "text", "Ex : 5 jours"], ["dose_totale", "Dose totale (quantité à acheter)", "text", "Ex : 21 comprimés, 2 boîtes"]];
+const EXAM_FIELDS = [["examen", "Examen demandé", "text", "Ex : NFS, radiographie du thorax"], ["clinique", "Clinique (renseignements cliniques détaillés)", "ta", "Signes cliniques, examen physique, contexte…"], ["indication", "Indication", "text", "Motif de la demande"], ["realise_par", "Nom de la personne qui fera l’examen", "text", "Médecin, technicien ou laboratoire"], ["resultat", "Résultat", "ta", "À compléter à réception"]];
+const SECTION_CONFIG = {
+  identite: ["🏥 Identité et épidémiologie", "#6fb7f2"], symptomes: ["🤒 Symptômes et signes cliniques", "#f08a80"],
+  antecedents: ["📋 Antécédents et terrain", "#f2c35a"], comorbidite: ["⚠️ Comorbidités associées", "#b39df5"],
+  etiologie: ["🔬 Étiologie et physiopathologie", "#5cc8e8"], examen_physique: ["🩺 Signes d’examen clinique", "#f2a65a"],
+  examen_paraclinique: ["🧪 Investigations paracliniques", "#6fd3c4"], traitement: ["💊 Schéma thérapeutique recommandé", "#f2c35a"],
+  surveillance: ["📊 Suivi et évolution clinique", "#b39df5"], complications: ["🚨 Signes de gravité et complications", "#f08a80"],
+  hypotheses_diagnostiques: ["🧭 Hypothèses diagnostiques", "#8fa4b8"]
+};
+
+let PATHOLOGIES = {};
+let favorites = []; try { favorites = JSON.parse(store.get('diagnostic_favoris', '[]')) || []; } catch (e) {}
+let analysis = [], activeResults = [], activeIndex = 0, surveillanceDayCount = 0;
+
+/* ---------- Thème ---------- */
+const ICON_SUN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const ICON_MOON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  store.set('theme', t);
+  $('themeToggle').innerHTML = t === 'dark' ? ICON_SUN : ICON_MOON;
+  $('themeToggle').title = t === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre';
+}
+$('themeToggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+applyTheme(document.documentElement.dataset.theme);
+
+/* ---------- Base de référence ---------- */
+function updatePathologiesDatabase(data) {
+  PATHOLOGIES = data.PATHOLOGIES || data;
+  const el = $('dbStatus');
+  el.className = 'st ok';
+  el.textContent = `Base chargée : ${Object.keys(PATHOLOGIES).length} pathologies.`;
+  store.set('cached_pathologies', JSON.stringify(PATHOLOGIES));
+}
+const cached = store.get('cached_pathologies');
+if (cached) { try { updatePathologiesDatabase(JSON.parse(cached)); } catch (e) {} }
+
+$('pathologiesJsonFileInput').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    try { updatePathologiesDatabase(JSON.parse(ev.target.result)); toast('Base diagnostique importée.'); performSearch(); }
+    catch (err) { toast('Format JSON invalide.'); }
+  };
+  r.readAsText(file); e.target.value = '';
+});
+
+/* ---------- Dossier patient : import / export ---------- */
+async function importPatientJson() {
+  if ('showOpenFilePicker' in window) {
+    try {
+      const [h] = await window.showOpenFilePicker({ types: [{ description: 'Fichiers JSON', accept: { 'application/json': ['.json'] } }] });
+      const file = await h.getFile();
+      applyPatientData(JSON.parse(await file.text()));
+      toast(`Dossier « ${file.name} » importé.`);
+    } catch (err) { if (err.name !== 'AbortError') $('patientJsonFileInput').click(); }
+  } else $('patientJsonFileInput').click();
+}
+$('patientJsonFileInput').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = ev => { try { applyPatientData(JSON.parse(ev.target.result)); toast(`Dossier « ${file.name} » importé.`); } catch (err) { toast('Fichier JSON invalide.'); } };
+  r.readAsText(file); e.target.value = '';
+});
+function applyPatientData(data) {
+  if (data._meta?.patient_name) $('patientName').value = data._meta.patient_name;
+  for (const sk in FORM_SECTIONS) FORM_SECTIONS[sk].fields.forEach(f => {
+    const el = $(`${sk}_${f.name}`);
+    if (el && data[sk]?.[f.name] !== undefined) el.value = data[sk][f.name];
+  });
+  $('surveillanceDaysContainer').innerHTML = ''; surveillanceDayCount = 0;
+  if (Array.isArray(data.surveillance)) data.surveillance.forEach(d => addSurveillanceDay(d));
+  $('resume').value = data.resume ?? '';
+  setOrd(data.ordonnance); setExams(data.examens);
+  /* anciens dossiers : l’imagerie devient un examen paraclinique */
+  (data.imagerie?.lines || []).forEach(l => addLine('examLines', EXAM_FIELDS, { examen: l.type, clinique: l.clinique, indication: l.region, realise_par: l.realise_par, resultat: l.rapport, images: l.images }));
+  updateWinCounts();
+  autoSaveBrouillon(); performSearch();
+}
+function getSurveillance() {
+  const out = [];
+  for (let i = 1; i <= surveillanceDayCount; i++) {
+    const d = {}; SURV_FIELDS.forEach(([k]) => d[k] = $(`surv_${i}_${k}`)?.value || ''); out.push(d);
+  }
+  return out;
+}
+function exportPatientJson() {
+  const data = {};
+  for (const sk in FORM_SECTIONS) { data[sk] = {}; FORM_SECTIONS[sk].fields.forEach(f => { const el = $(`${sk}_${f.name}`); if (el) data[sk][f.name] = el.value; }); }
+  data.surveillance = getSurveillance();
+  data.resume = $('resume').value;
+  data.ordonnance = getOrd(); data.examens = getExams();
+  const pName = $('patientName').value.trim() || 'Patient_Anonyme';
+  data._meta = { patient_name: pName, date: new Date().toLocaleString('fr-FR') };
+  saveFile(`${pName.replace(/\s+/g, '_')}.json`, JSON.stringify(data, null, 2), 'application/json').catch(() => toast('Enregistrement impossible dans ce contexte.'));
+}
+
+/* ---------- Export PDF (tous les éléments) ---------- */
+const clean = s => String(s).replace(/\s*:\s*$/, '');
+const pdfItem = (label, val, showEmpty) => {
+  const v = String(val ?? '').trim();
+  if (!v && !showEmpty) return '';
+  return `<div class="pdf-item"><span class="pdf-label">${esc(clean(label))}</span><div class="pdf-value">${v ? esc(v) : '<span class="pdf-empty">Non renseigné</span>'}</div></div>`;
+};
+const patientLabel = () => $('patientName').value.trim() || $('identite_noms')?.value.trim() || 'ANONYME';
+const pdfCardEl = (title, color, inner) => {
+  const c = document.createElement('div'); c.className = 'pdf-card'; c.style.borderLeftColor = color;
+  c.innerHTML = `<div class="pdf-title">${esc(title)}</div>${inner}`; return c;
+};
+const longDate = iso => iso ? new Date(iso + 'T00:00').toLocaleDateString('fr-FR', { dateStyle: 'long' }) : new Date().toLocaleDateString('fr-FR', { dateStyle: 'long' });
+
+/* Moteur commun d’export PDF (dossier, ordonnance, examens) */
+/* Sexe et poids du patient, affichés sur l’ordonnance à côté de l’identité */
+function ordExtra() {
+  const sexe = $('identite_sexe')?.value.trim(); let age = $('identite_age')?.value.trim(); let poids = $('examen_physique_poids')?.value.trim();
+  if (age && /^\d+$/.test(age)) age += ' ans';
+  if (poids && /^\d+([.,]\d+)?$/.test(poids)) poids += ' kg';
+  return [age && 'Âge : ' + age, sexe && 'Sexe : ' + sexe, poids && 'Poids : ' + poids].filter(Boolean).join(' · ');
+}
+async function runPdf({ title, sub, dateText, filename, cards, signature, extra, hideDoctor, showPhone }) {
+  const doc = $('medecin_nom_medecin')?.value.trim() || 'Non spécifié', spec = $('medecin_specialite')?.value.trim(), cnom = $('medecin_cnom')?.value.trim();
+  $('pdfTitle').textContent = title; $('pdfSub').textContent = sub; $('pdfDocDate').textContent = dateText;
+  $('pdfPatientName').textContent = patientLabel().toUpperCase() + (extra ? ' · ' + extra : '');
+  $('pdfDoctorName').textContent = doc + (spec ? ` (${spec})` : '') + (cnom ? ` — CNOM : ${cnom}` : '') + (showPhone && $('medecin_telephone')?.value.trim() ? ` — Tél : ${$('medecin_telephone').value.trim()}` : '');
+  $('pdfDoctorName').parentElement.style.display = hideDoctor ? 'none' : '';
+  const box = $('pdfContentSections'); box.innerHTML = '';
+  cards.forEach(c => box.appendChild(c));
+  /* Signature + cachet du médecin (nom, spécialité, CNOM) sur tous les PDF */
+  const rawName = $('medecin_nom_medecin')?.value.trim() || '';
+  const stamp = (rawName || spec || cnom) ? `<div class="pdf-stamp">${rawName ? `<b>${esc(rawName)}</b>` : ''}${spec ? `<span>${esc(spec)}</span>` : ''}${cnom ? `<span>CNOM : ${esc(cnom)}</span>` : ''}</div>` : '';
+  box.insertAdjacentHTML('beforeend', `<div class="pdf-sign"><div class="pdf-sign-box">Signature du médecin${sigData ? `<img src="${sigData}" alt="">` : ''}</div>${stamp}</div>`);
+
+  const el = $('pdfExportTemplate');
+  el.style.display = 'block';
+  window.scrollTo(0, 0);
+  const opt = {
+    margin: [12, 10, 14, 10], filename,
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+    pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-item', '.pdf-title', '.pdf-day-title', '.pdf-sign', '.pdf-imgs img', '.rx'] }
+  };
+  try {
+    toast('Génération du PDF…', 8000);
+    const blob = await html2pdf().set(opt).from(el).toPdf().get('pdf').then(pdf => {
+      const n = pdf.internal.getNumberOfPages();
+      for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(`Page ${i} / ${n}`, 105, 290, { align: 'center' }); }
+    }).outputPdf('blob');
+    if (await saveFile(filename, blob, 'application/pdf')) toast('PDF prêt : enregistrement confirmé.');
+  } catch (e) {
+    console.error(e);
+    toast('Export direct impossible : ouverture de l’impression (choisissez « Enregistrer au format PDF »).', 5000);
+    window.print();
+  } finally { el.style.display = 'none'; }
+}
+
+async function generateCleanPdf() {
+  const showEmpty = $('optEmpty').checked;
+  const cards = []; let hasContent = false;
+  for (const sk in FORM_SECTIONS) {
+    if (sk === 'medecin') continue;
+    const sec = FORM_SECTIONS[sk];
+    let inner = '';
+    sec.fields.forEach(f => {
+      const v = $(`${sk}_${f.name}`)?.value.trim() || '';
+      if (v) hasContent = true;
+      inner += pdfItem(f.label, v, showEmpty);
+    });
+    if (inner) cards.push(pdfCardEl(sec.title, sec.color, inner));
+  }
+  let survInner = '';
+  getSurveillance().forEach((d, idx) => {
+    const filled = SURV_FIELDS.some(([k]) => String(d[k]).trim());
+    if (!filled && !showEmpty) return;
+    if (filled) hasContent = true;
+    const head = `📅 Suivi n°${idx + 1}${d.jour ? ' (' + d.jour + ')' : ''}${d.date ? ' du ' + d.date : ''}${d.heure ? ' à ' + d.heure : ''}`;
+    const rows = SURV_FIELDS.filter(([k]) => !['date', 'heure', 'jour'].includes(k)).map(([k, l]) => pdfItem(l, d[k], showEmpty)).join('');
+    survInner += `<div class="pdf-day"><div class="pdf-day-title">${esc(head)}</div>${rows}</div>`;
+  });
+  if (survInner) cards.push(pdfCardEl('📊 Suivi et évolution clinique', '#0284c7', survInner));
+  if (!hasContent) { toast('Le dossier est vide : renseignez au moins une rubrique avant d’exporter.', 4500); return; }
+  await runPdf({ title: 'Dossier médical clinique', sub: 'Fiche de synthèse médicale informatisée',
+    dateText: 'Généré le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }),
+    filename: `Dossier_Medical_${patientLabel().replace(/\s+/g, '_')}.pdf`, cards });
+}
+
+/* ---------- Ordonnance et examens paracliniques (fenêtres) ---------- */
+const today = () => new Date().toISOString().split('T')[0];
+function addLine(cid, fields, data) {
+  const row = document.createElement('div'); row.className = 'line';
+  row.innerHTML = fields.map(([k, l, t, ph]) => {
+    const v = esc(data?.[k] ?? ''), p = ph ? ` placeholder="${esc(ph)}"` : '';
+    return `<div class="f ${t === 'ta' ? 'wide' : ''}"><label>${esc(l)}</label>${t === 'ta'
+      ? `<textarea data-k="${k}" aria-label="${esc(l)}" rows="2"${p}>${v}</textarea>`
+      : `<input type="text" data-k="${k}" aria-label="${esc(l)}" value="${v}"${p}>`}</div>`;
+  }).join('') + '<button type="button" class="icon-btn rm" aria-label="Supprimer cette ligne">&times;</button>';
+  row.querySelector('.rm').addEventListener('click', () => { row.remove(); autoSaveBrouillon(); });
+  if (cid === 'examLines') attachImages(row, data?.images);
+  $(cid).appendChild(row);
+  return row;
+}
+const getLines = cid => [...$(cid).children].map(r => { const o = {}; r.querySelectorAll('[data-k]').forEach(el => o[el.dataset.k] = el.value); if (r._images) o.images = r._images; return o; });
+const getOrd = () => ({ date: $('ord_date').value, notes: $('ord_notes').value, lines: getLines('ordLines') });
+const getExams = () => ({ date: $('exam_date').value, lines: getLines('examLines') });
+function setOrd(d) {
+  $('ord_date').value = d?.date || today(); $('ord_notes').value = d?.notes || '';
+  $('ordLines').innerHTML = ''; (d?.lines || []).forEach(l => addLine('ordLines', ORD_FIELDS, l)); updateWinCounts();
+}
+function setExams(d) {
+  $('exam_date').value = d?.date || today();
+  $('examLines').innerHTML = ''; (d?.lines || []).forEach(l => addLine('examLines', EXAM_FIELDS, l)); updateWinCounts();
+}
+function updateWinCounts() {
+  $('ordCount').textContent = getLines('ordLines').filter(l => l.med.trim()).length;
+  $('examCount').textContent = getLines('examLines').filter(l => l.examen.trim()).length;
+}
+function openWin(id) {
+  if (id === 'ordModal' && !$('ordLines').children.length) addLine('ordLines', ORD_FIELDS);
+  if (id === 'examModal' && !$('examLines').children.length) addLine('examLines', EXAM_FIELDS);
+  $(id).classList.remove('hidden');
+}
+const closeWin = id => $(id).classList.add('hidden');
+
+async function exportOrdPdf() {
+  const o = getOrd(), lines = o.lines.filter(l => l.med.trim());
+  if (!lines.length) { toast('Ajoutez au moins un médicament avant d’exporter.'); return; }
+  const items = lines.map(l => {
+    const med = l.med.trim() + (l.dosage.trim() ? ' ' + l.dosage.trim() : '');
+    const poso = [l.posologie.trim() || 'Posologie non précisée', l.duree.trim() ? 'durant ' + l.duree.trim() : ''].filter(Boolean).join(' ');
+    return `<div class="rx"><div class="rx-row"><span class="rx-k">R/</span><span class="rx-med">${esc(med)}</span>${(l.dose_totale || '').trim() ? `<span class="rx-dt">DT ${esc(l.dose_totale.trim())}</span>` : ''}</div>`
+      + `<div class="rx-row"><span class="rx-k"></span><span class="rx-s"><b>S/</b> ${esc(poso)}</span></div></div>`;
+  }).join('');
+  const cards = [pdfCardEl('💊 Prescription', '#0f766e', items)];
+  if (o.notes.trim()) cards.push(pdfCardEl('Conseils et remarques', '#b45309', pdfItem('Recommandations', o.notes, true)));
+  await runPdf({ title: 'Ordonnance médicale', sub: 'Prescription médicamenteuse', extra: ordExtra(), hideDoctor: true, dateText: 'Fait le ' + longDate(o.date),
+    filename: `Ordonnance_${patientLabel().replace(/\s+/g, '_')}.pdf`, cards, signature: true });
+}
+async function exportExamPdf() {
+  const e = getExams(), lines = e.lines.filter(l => l.examen.trim());
+  if (!lines.length) { toast('Ajoutez au moins un examen avant d’exporter.'); return; }
+  const items = lines.map((l, i) => pdfItem(`${i + 1}. ${l.examen.trim()}`,
+    [(l.clinique || '').trim() ? 'Clinique : ' + l.clinique.trim() : '', l.indication.trim() ? 'Indication : ' + l.indication.trim() : '', (l.realise_par || '').trim() ? 'Réalisé par : ' + l.realise_par.trim() : '', l.resultat.trim() ? 'Résultat : ' + l.resultat.trim() : ''].filter(Boolean).join('\n') || 'Aucune précision', true)
+    + (l.images?.length ? `<div class="pdf-imgs">${l.images.map(src => `<img src="${esc(src)}" alt="">`).join('')}</div>` : '')).join('');
+  await runPdf({ title: 'Bon d’examen paraclinique', sub: 'Demande et résultats d’examens paracliniques', extra: ordExtra(), showPhone: true, dateText: 'Fait le ' + longDate(e.date),
+    filename: `Examens_${patientLabel().replace(/\s+/g, '_')}.pdf`, cards: [pdfCardEl('🧪 Examens demandés', '#7c3aed', items)], signature: true });
+}
+
+/* ---------- Images des examens paracliniques ---------- */
+const okImg = src => typeof src === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(src);
+function readImage(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = () => rej(fr.error);
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => rej(new Error('Image illisible'));
+      im.onload = () => {
+        const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', 0.85));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+function attachImages(row, imgs) {
+  row._images = (Array.isArray(imgs) ? imgs : []).filter(okImg);
+  const wrap = document.createElement('div'); wrap.className = 'f wide';
+  const draw = () => {
+    wrap.innerHTML = `<label>Images de l’examen (radiographie, échographie, résultat scanné…)</label><div class="thumbs">${row._images.map((src, j) => `<div class="thumb"><img src="${esc(src)}" alt="Image ${j + 1}" data-view="${j}"><button type="button" data-rmimg="${j}" aria-label="Retirer l’image">&times;</button></div>`).join('')}
+      <label class="btn img-add">+ Importer<br>des images<input type="file" accept="image/*" multiple hidden></label></div>`;
+    wrap.querySelector('input[type=file]').addEventListener('change', async e => {
+      const files = [...e.target.files]; e.target.value = ''; let bad = 0;
+      for (const f of files) { try { row._images.push(await readImage(f)); } catch (err) { bad++; } }
+      if (bad) toast(`${bad} fichier(s) ignoré(s) : format d’image non pris en charge.`);
+      draw(); autoSaveBrouillon();
+    });
+    wrap.querySelectorAll('[data-rmimg]').forEach(b => b.addEventListener('click', () => { row._images.splice(+b.dataset.rmimg, 1); draw(); autoSaveBrouillon(); }));
+    wrap.querySelectorAll('[data-view]').forEach(im => im.addEventListener('click', () => { $('lightboxImg').src = im.src; $('lightbox').classList.remove('hidden'); }));
+  };
+  draw();
+  row.insertBefore(wrap, row.querySelector('.rm'));
+}
+$('lightbox').addEventListener('click', () => $('lightbox').classList.add('hidden'));
+let imgWarned = false;
+function saveExamImages(lines) {
+  try { localStorage.setItem('medical_exam_images', JSON.stringify(lines.map(l => l.images || []))); }
+  catch (e) { if (!imgWarned) { imgWarned = true; toast('Images trop volumineuses pour le brouillon automatique : exportez le dossier pour les conserver.', 5000); } }
+}
+
+/* ---------- Formulaire ---------- */
+function buildForm() {
+  const c = $('dynamicSections'); c.innerHTML = '';
+  for (const sk in FORM_SECTIONS) {
+    const s = FORM_SECTIONS[sk];
+    const fields = s.fields.map(f => {
+      const id = `${sk}_${f.name}`, ph = f.hint ? ` placeholder="${esc(f.hint)}"` : '';
+      return `<div class="f ${f.multiline ? 'wide' : ''}"><label for="${id}">${esc(f.label)}</label>${
+        f.multiline ? `<textarea id="${id}" rows="3"${ph}></textarea>` : `<input type="text" id="${id}"${ph}>`}</div>`;
+    }).join('');
+    c.insertAdjacentHTML('beforeend', `<details class="sec" open style="--c:${s.color}"><summary>${esc(s.title)}</summary><div class="body">${fields}</div></details>`);
+  }
+}
+function addSurveillanceDay(data = null) {
+  const i = ++surveillanceDayCount, now = new Date();
+  const dv = { date: now.toISOString().split('T')[0], heure: now.toTimeString().slice(0, 5) };
+  const fields = SURV_FIELDS.map(([k, l, t, ph]) => {
+    const id = `surv_${i}_${k}`, v = data ? (data[k] ?? '') : (dv[k] || '');
+    const input = t === 'ta' ? `<textarea id="${id}" rows="2">${esc(v)}</textarea>` : `<input type="${t}" id="${id}" value="${esc(v)}"${ph ? ` placeholder="${ph}"` : ''}>`;
+    return `<div class="f"><label for="${id}">${l}</label>${input}</div>`;
+  }).join('');
+  $('surveillanceDaysContainer').insertAdjacentHTML('beforeend', `<div id="surv_day_${i}" class="day"><h4>📅 Suivi évolutif · fiche n°${i}</h4>${fields}</div>`);
+}
+function removeLastSurveillanceDay() {
+  if (surveillanceDayCount > 0) { $(`surv_day_${surveillanceDayCount}`)?.remove(); surveillanceDayCount--; autoSaveBrouillon(); }
+}
+
+/* ---------- Recherche ---------- */
+const normalize = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+function collectAllText(v) {
+  if (typeof v === 'string') return [v];
+  let out = [];
+  if (v && typeof v === 'object') for (const k in v) { out.push(k); out = out.concat(collectAllText(v[k])); }
+  return out;
+}
+const splitTerms = val => val.split(',').map(t => t.trim()).filter(Boolean);
+
+function performSearch() {
+  const box = $('searchResultsContainer');
+  if (!Object.keys(PATHOLOGIES).length) {
+    box.innerHTML = `<div class="notice err"><strong>Base de référence absente</strong>Importez le fichier JSON de la base diagnostique.</div>`; return;
+  }
+  const terms = [...new Set(splitTerms($('resume').value))];
+  analysis = [];
+  if (!terms.length) { box.innerHTML = `<div class="notice"><strong>Résumé vide</strong>Saisissez des termes séparés par des virgules dans la section Résumé pour lancer l’analyse.</div>`; return; }
+
+  for (const name in PATHOLOGIES) {
+    const data = PATHOLOGIES[name];
+    const text = normalize(name + ' ' + collectAllText(data).join(' '));
+    const matched = terms.filter(t => text.includes(normalize(t)));
+    if (matched.length) analysis.push({ name, data, score: matched.length / terms.length, matched });
+  }
+  analysis.sort((a, b) => b.score - a.score);
+  if (!analysis.length) { box.innerHTML = `<div class="notice err"><strong>Aucune hypothèse</strong>Aucune pathologie ne correspond aux termes saisis.</div>`; return; }
+
+  box.innerHTML = '';
+  analysis.forEach((r, idx) => {
+    const pct = Math.round(r.score * 100), fav = favorites.includes(r.name);
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `
+      <div class="card-top"><h3>${esc(r.name)}</h3><button class="star ${fav ? 'on' : ''}" aria-label="Favori">${fav ? '★' : '☆'}</button></div>
+      <div class="meter"><div class="bar"><i class="${pct > 70 ? '' : 'mid'}" style="width:${pct}%"></i></div><span class="pct" style="color:${pct > 70 ? 'var(--ok)' : 'var(--warn)'}">${pct} %</span></div>
+      <div class="chips">${r.matched.slice(0, 6).map(m => `<span class="chip">${esc(m)}</span>`).join('')}${r.matched.length > 6 ? `<span class="chip">+${r.matched.length - 6}</span>` : ''}</div>
+      <button class="btn primary" style="width:100%;justify-content:center">Voir la fiche complète</button>`;
+    card.querySelector('.star').addEventListener('click', () => { toggleFavorite(r.name); performSearch(); });
+    card.querySelector('.btn').addEventListener('click', () => openDetailModal(idx, analysis));
+    box.appendChild(card);
+  });
+}
+
+/* ---------- Fiche détail ---------- */
+function highlightText(text, terms) {
+  let out = esc(text);
+  if (!terms?.length || !text) return out;
+  [...terms].sort((a, b) => b.length - a.length).forEach(t => {
+    if (!t.trim()) return;
+    const safe = esc(t).replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+    out = out.replace(new RegExp(`(${safe})(?![^<]*>)`, 'gi'), '<span class="hl">$1</span>');
+  });
+  return out;
+}
+const linkHTML = u => `<a class="link" href="${esc(u.trim())}" target="_blank" rel="noopener noreferrer">Ouvrir la source</a>`;
+function generateHTMLForValue(v, terms) {
+  if (typeof v === 'string') return v.trim().startsWith('http') ? linkHTML(v) : `<p>${highlightText(v, terms)}</p>`;
+  let html = '';
+  if (v && typeof v === 'object') for (const k in v) {
+    const val = v[k];
+    if (typeof val === 'string') html += val.trim().startsWith('http')
+      ? `<p><span class="k">${highlightText(k, terms)}</span></p>${linkHTML(val)}`
+      : `<p><span class="k">${highlightText(k, terms)}</span> : ${highlightText(val, terms)}</p>`;
+    else html += `<p class="grp">${highlightText(k, terms)}</p><div class="nest">${generateHTMLForValue(val, terms)}</div>`;
+  }
+  return html;
+}
+function openDetailModal(index, arr) {
+  if (!arr?.length || index < 0 || index >= arr.length) return;
+  activeResults = arr; activeIndex = index;
+  const r = arr[index], fav = favorites.includes(r.name);
+  $('modalTitle').textContent = r.name;
+  const fb = $('modalFavBtn'); fb.textContent = fav ? '★' : '☆'; fb.style.color = fav ? 'var(--warn)' : '';
+  $('modalCounter').textContent = `${index + 1} / ${arr.length}`;
+  $('modalNavArrows').classList.toggle('hidden', arr.length < 2);
+  const body = $('modalBody'); body.innerHTML = '';
+  /* Sections connues d’abord, puis toute autre rubrique présente dans le JSON (rien n’est masqué) */
+  const keys = [...Object.keys(SECTION_CONFIG).filter(k => k in r.data), ...Object.keys(r.data).filter(k => !(k in SECTION_CONFIG))];
+  keys.forEach(k => {
+    const [title, color] = SECTION_CONFIG[k] || ['📌 ' + (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' '), '#8fa4b8'];
+    const d = document.createElement('div'); d.className = 'm-sec'; d.style.setProperty('--c', color);
+    d.innerHTML = `<h5>${esc(title)}</h5>${generateHTMLForValue(r.data[k], r.matched || [])}`;
+    body.appendChild(d);
+  });
+  body.scrollTop = 0;
+  $('detailModal').classList.remove('hidden');
+}
+const closeModal = () => $('detailModal').classList.add('hidden');
+$('modalPrevBtn').addEventListener('click', () => openDetailModal((activeIndex - 1 + activeResults.length) % activeResults.length, activeResults));
+$('modalNextBtn').addEventListener('click', () => openDetailModal((activeIndex + 1) % activeResults.length, activeResults));
+$('modalFavBtn').addEventListener('click', () => {
+  toggleFavorite(activeResults[activeIndex].name);
+  openDetailModal(activeIndex, activeResults);
+  if (analysis.length) performSearch();
+});
+['detailModal', 'favoritesModal', 'ordModal', 'examModal'].forEach(id => $(id).addEventListener('click', e => { if (e.target.id === id) $(id).classList.add('hidden'); }));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal(); closeFavoritesModal(); closeWin('ordModal'); closeWin('examModal'); $('lightbox').classList.add('hidden'); }
+  if ($('detailModal').classList.contains('hidden') || activeResults.length < 2) return;
+  if (e.key === 'ArrowLeft') $('modalPrevBtn').click();
+  if (e.key === 'ArrowRight') $('modalNextBtn').click();
+});
+
+/* ---------- Favoris ---------- */
+function toggleFavorite(name) {
+  favorites = favorites.includes(name) ? favorites.filter(f => f !== name) : [...favorites, name];
+  store.set('diagnostic_favoris', JSON.stringify(favorites));
+  $('favCount').textContent = favorites.length;
+}
+function showFavoritesSummary() {
+  const c = $('favoritesBody'); c.innerHTML = '';
+  const valid = favorites.filter(n => PATHOLOGIES[n]);
+  if (!favorites.length) c.innerHTML = `<div class="notice"><strong>Aucun favori</strong>Touchez l’étoile d’une pathologie pour la retrouver ici.</div>`;
+  favorites.forEach(name => {
+    const li = document.createElement('div'); li.className = 'fav-li';
+    li.innerHTML = `<span>★ ${esc(name)}</span><button class="btn danger">Retirer</button>`;
+    li.querySelector('span').addEventListener('click', () => {
+      const arr = valid.map(n => ({ name: n, data: PATHOLOGIES[n], score: 1, matched: [] })), i = valid.indexOf(name);
+      if (i === -1) return toast('Cette pathologie n’est pas dans la base chargée.');
+      closeFavoritesModal(); openDetailModal(i, arr);
+    });
+    li.querySelector('.btn').addEventListener('click', () => { toggleFavorite(name); showFavoritesSummary(); if (analysis.length) performSearch(); });
+    c.appendChild(li);
+  });
+  $('favoritesModal').classList.remove('hidden');
+}
+const closeFavoritesModal = () => $('favoritesModal').classList.add('hidden');
+
+/* ---------- Brouillon ---------- */
+function autoSaveBrouillon() {
+  const b = { fields: {}, patient: $('patientName').value, surveillance: getSurveillance(), ordonnance: getOrd(), examens: getExams() };
+  const examLines = b.examens.lines; b.examens = { ...b.examens, lines: examLines.map(({ images, ...rest }) => rest) };
+  updateWinCounts();
+  document.querySelectorAll('#medicalForm input, #medicalForm textarea').forEach(el => { if (el.id) b.fields[el.id] = el.value; });
+  store.set('medical_brouillon', JSON.stringify(b));
+  saveExamImages(examLines);
+}
+function loadBrouillon() {
+  const raw = store.get('medical_brouillon'); if (!raw) return;
+  let b; try { b = JSON.parse(raw); } catch (e) { return; }
+  if (b.patient) $('patientName').value = b.patient;
+  let saved = []; try { saved = JSON.parse(store.get('medical_exam_images', '[]')) || []; } catch (e) {}
+  setOrd(b.ordonnance);
+  if (b.examens) b.examens.lines = (b.examens.lines || []).map((l, i) => ({ ...l, images: saved[i] || l.images || [] }));
+  setExams(b.examens);
+  if (Array.isArray(b.surveillance) && b.surveillance.length) { b.surveillance.forEach(d => addSurveillanceDay(d)); }
+  if (b.fields) for (const id in b.fields) { const el = $(id); if (el) el.value = b.fields[id]; }
+}
+function resetForm() {
+  if (!confirm('Effacer l’intégralité du formulaire ?')) return;
+  $('medicalForm').reset(); $('patientName').value = '';
+  $('surveillanceDaysContainer').innerHTML = ''; surveillanceDayCount = 0;
+  setOrd(null); setExams(null);
+  store.del('medical_brouillon'); store.del('medical_exam_images'); store.del('medical_imagerie'); analysis = []; performSearch();
+}
+$('medicalForm').addEventListener('input', autoSaveBrouillon);
+$('patientName').addEventListener('input', autoSaveBrouillon);
+['ordModal', 'examModal'].forEach(id => $(id).addEventListener('input', autoSaveBrouillon));
+
+/* ---------- Signature manuscrite du médecin ---------- */
+let sigData = store.get('medical_signature', '');
+if (!/^data:image\/png;base64,/.test(sigData)) sigData = '';
+function initSignaturePad() {
+  const body = $('medecin_nom_medecin').closest('.body');
+  const wrap = document.createElement('div'); wrap.className = 'f wide';
+  wrap.innerHTML = `<label>Signature du médecin (dessinez avec le doigt ou la souris)</label>
+    <canvas id="sigPad" class="sigpad" width="640" height="220" aria-label="Zone de signature"></canvas>
+    <div class="day-actions" style="margin-top:8px"><button type="button" class="btn danger" id="sigClear">Effacer la signature</button><span id="sigState" style="color:var(--muted);font-size:.82rem;align-self:center"></span></div>`;
+  body.appendChild(wrap);
+  const cv = $('sigPad'), ctx = cv.getContext('2d');
+  ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b1f4d';
+  const paint = () => {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (sigData) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, cv.width, cv.height); im.src = sigData; }
+    $('sigState').textContent = sigData ? 'Signature enregistrée sur cet appareil.' : 'Aucune signature enregistrée.';
+  };
+  let drawing = false, last = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; };
+  cv.addEventListener('pointerdown', e => { drawing = true; cv.setPointerCapture(e.pointerId); last = pos(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(last.x + 0.01, last.y); ctx.stroke(); e.preventDefault(); });
+  cv.addEventListener('pointermove', e => { if (!drawing) return; const p = pos(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; });
+  const end = () => { if (!drawing) return; drawing = false; sigData = cv.toDataURL('image/png'); store.set('medical_signature', sigData); $('sigState').textContent = 'Signature enregistrée sur cet appareil.'; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  $('sigClear').addEventListener('click', () => { sigData = ''; store.del('medical_signature'); paint(); });
+  paint();
+}
+
+/* ---------- Init ---------- */
+$('favCount').textContent = favorites.length;
+buildForm();
+initSignaturePad();
+setOrd(null); setExams(null);
+loadBrouillon();
+</script>
+</body>
+</html>
